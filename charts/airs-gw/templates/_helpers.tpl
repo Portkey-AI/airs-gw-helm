@@ -587,6 +587,207 @@ Gateway port when gateway is enabled, otherwise the MCP port.
 {{- end -}}
 
 {{/*
+=============================================================================
+Gateway API (gateway.networking.k8s.io) helpers
+=============================================================================
+*/}}
+
+{{/*
+gatewayApi.apiVersion
+→ API group/version used for the Gateway and HTTPRoute resources.
+*/}}
+{{- define "gatewayApi.apiVersion" -}}
+{{- .Values.gatewayApi.apiVersion | default "gateway.networking.k8s.io/v1" -}}
+{{- end -}}
+
+{{/*
+gatewayApi.gatewayName
+→ Name of the Gateway resource managed by this chart.
+*/}}
+{{- define "gatewayApi.gatewayName" -}}
+{{- (.Values.gatewayApi.gateway | default dict).name | default (include "airsgateway.fullname" .) -}}
+{{- end -}}
+
+{{/*
+gatewayApi.mcpHostname
+→ Hostname used for the MCP route in host-based mode.
+*/}}
+{{- define "gatewayApi.mcpHostname" -}}
+{{- .Values.gatewayApi.mcpHostname | default (printf "mcp.%s" .Values.gatewayApi.hostname) -}}
+{{- end -}}
+
+{{/*
+gatewayApi.validate
+→ Fail fast on unusable Gateway API configurations.
+*/}}
+{{- define "gatewayApi.validate" -}}
+{{- $gw := .Values.gatewayApi.gateway | default dict -}}
+{{- $route := .Values.gatewayApi.httpRoute | default dict -}}
+{{- if and (ne (include "gateway.enabled" .) "true") (ne (include "mcp.enabled" .) "true") }}
+{{- fail "gatewayApi.enabled is true but neither the gateway nor the MCP server is enabled. Set environment.data.SERVER_MODE to \"all\", \"\" (gateway), or \"mcp\"." }}
+{{- end }}
+{{- if and (not $gw.create) (empty $route.parentRefs) }}
+{{- fail "gatewayApi.gateway.create is false, so gatewayApi.httpRoute.parentRefs must list the existing Gateway(s) the HTTPRoutes attach to." }}
+{{- end }}
+{{- if .Values.gatewayApi.hostBased }}
+{{- if and (eq (include "gateway.enabled" .) "true") (empty .Values.gatewayApi.hostname) }}
+{{- fail "gatewayApi.hostname must be set when gatewayApi.hostBased is true. Set it, or use path-based routing with gatewayApi.hostBased=false." }}
+{{- end }}
+{{- if and (eq (include "mcp.enabled" .) "true") (empty .Values.gatewayApi.hostname) (empty .Values.gatewayApi.mcpHostname) }}
+{{- fail "gatewayApi.mcpHostname (or gatewayApi.hostname) must be set when gatewayApi.hostBased is true and the MCP server is enabled." }}
+{{- end }}
+{{- end }}
+{{- if and $gw.create (empty $gw.listeners) }}
+{{- $listener := $gw.listener | default dict -}}
+{{- $from := ((($listener.allowedRoutes | default dict).namespaces | default dict).from) | default "Same" -}}
+{{- if and $gw.namespace (ne $gw.namespace .Release.Namespace) (empty $route.parentRefs) (eq $from "Same") }}
+{{- fail (printf "gatewayApi.gateway.namespace is %q but the HTTPRoutes are created in release namespace %q, and the default listener only allows routes from its own namespace (allowedRoutes.namespaces.from=Same), so both routes would be rejected with NotAllowedByListeners. Set gatewayApi.gateway.listener.allowedRoutes.namespaces to allow the release namespace (e.g. from: All, or from: Selector with a matching label), or leave gatewayApi.gateway.namespace empty." $gw.namespace .Release.Namespace) }}
+{{- end }}
+{{- $protocol := $listener.protocol | default "HTTP" -}}
+{{- if not (has $protocol (list "HTTP" "HTTPS")) }}
+{{- fail (printf "gatewayApi.gateway.listener.protocol must be HTTP or HTTPS for HTTPRoute attachment, got %q." $protocol) }}
+{{- end }}
+{{- if eq $protocol "HTTPS" }}
+{{- $tls := $listener.tls | default dict -}}
+{{- if and (eq ($tls.mode | default "Terminate") "Terminate") (empty $tls.certificateRefs) }}
+{{- fail "gatewayApi.gateway.listener.tls.certificateRefs must reference at least one Secret when the listener protocol is HTTPS with mode Terminate." }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+gatewayApi.baseUrl
+→ scheme://host[:port] for a hostname, derived from the Gateway listener the
+  HTTPRoutes attach to. Renders nothing when the listener is unknown (the
+  Gateway is managed outside this chart, or no HTTP/HTTPS listener matches).
+  Call with (dict "root" . "host" $hostname).
+*/}}
+{{- define "gatewayApi.baseUrl" -}}
+{{- $root := .root -}}
+{{- $gw := $root.Values.gatewayApi.gateway | default dict -}}
+{{- $refs := (($root.Values.gatewayApi.httpRoute | default dict).parentRefs) | default list -}}
+{{- $listener := dict -}}
+{{- if $gw.create -}}
+{{- if $gw.listeners -}}
+{{- $section := "" -}}
+{{- if $refs -}}
+{{- $section = (index $refs 0).sectionName | default "" -}}
+{{- end -}}
+{{- range $gw.listeners -}}
+{{- if and (empty $listener) (has .protocol (list "HTTP" "HTTPS")) (or (empty $section) (eq .name $section)) -}}
+{{- $listener = . -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $listener = merge (dict) ($gw.listener | default dict) (dict "protocol" "HTTP" "port" 80) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (empty $listener) -}}
+{{- $scheme := lower ($listener.protocol | default "HTTP") -}}
+{{- $port := $listener.port | default (ternary 443 80 (eq $scheme "https")) | int -}}
+{{- $default := ternary 443 80 (eq $scheme "https") -}}
+{{- printf "%s://%s" $scheme .host -}}{{- if ne $port $default -}}{{- printf ":%d" $port -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+gatewayApi.listeners
+→ Renders the Gateway listeners, either the user-supplied override or the
+  single listener built from gatewayApi.gateway.listener.
+*/}}
+{{- define "gatewayApi.listeners" -}}
+{{- $gw := .Values.gatewayApi.gateway | default dict -}}
+{{- if $gw.listeners -}}
+{{- toYaml $gw.listeners -}}
+{{- else -}}
+{{- $listener := $gw.listener | default dict -}}
+{{- $protocol := $listener.protocol | default "HTTP" -}}
+{{- $tls := $listener.tls | default dict -}}
+- name: {{ $listener.name | default "http" }}
+  port: {{ $listener.port | default 80 | int }}
+  protocol: {{ $protocol }}
+  {{- with $listener.hostname }}
+  hostname: {{ . | quote }}
+  {{- end }}
+  {{- if eq $protocol "HTTPS" }}
+  tls:
+    mode: {{ $tls.mode | default "Terminate" }}
+    {{- with $tls.certificateRefs }}
+    certificateRefs:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $tls.options }}
+    options:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- end }}
+  {{- with $listener.allowedRoutes }}
+  allowedRoutes:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+gatewayApi.parentRefs
+→ Renders the parentRefs for the generated HTTPRoutes. Defaults to the Gateway
+  created by this chart unless gatewayApi.httpRoute.parentRefs is set.
+*/}}
+{{- define "gatewayApi.parentRefs" -}}
+{{- $gw := .Values.gatewayApi.gateway | default dict -}}
+{{- $parentRefs := (.Values.gatewayApi.httpRoute | default dict).parentRefs -}}
+{{- if $parentRefs -}}
+{{- toYaml $parentRefs -}}
+{{- else -}}
+- name: {{ include "gatewayApi.gatewayName" . }}
+  {{- with $gw.namespace }}
+  namespace: {{ . }}
+  {{- end }}
+  {{- if not $gw.listeners }}
+  {{- with ($gw.listener | default dict).name }}
+  sectionName: {{ . }}
+  {{- end }}
+  {{- end }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+gatewayApi.gatewayBackendRef
+→ backendRef entry for the gateway endpoint.
+*/}}
+{{- define "gatewayApi.gatewayBackendRef" -}}
+- name: {{ include "airsgateway.fullname" . }}
+  port: {{ .Values.service.port | int }}
+{{- end -}}
+
+{{/*
+gatewayApi.mcpBackendRef
+→ backendRef entry for the MCP endpoint. Mirrors the ingress template by
+  targeting the MCP port on the primary Service.
+*/}}
+{{- define "gatewayApi.mcpBackendRef" -}}
+- name: {{ include "airsgateway.fullname" . }}
+  port: {{ include "mcp.containerPort" . | int }}
+{{- end -}}
+
+{{/*
+gatewayApi.ruleExtras
+→ Shared filters/timeouts appended to every generated HTTPRoute rule.
+*/}}
+{{- define "gatewayApi.ruleExtras" -}}
+{{- $route := .Values.gatewayApi.httpRoute | default dict -}}
+{{- with $route.filters }}
+filters:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $route.timeouts }}
+timeouts:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Milvus etcd labels
 */}}
 {{- define "milvus-etcd.labels" -}}
