@@ -4,6 +4,19 @@ entries:
   - annotations:
       artifacthub.io/license: Apache-2.0
     apiVersion: v2
+    appVersion: 2.34.2
+    created: "2026-11-30T05:11:49.885777802Z"
+    description: Helm chart to deploy the AIRS Gateway application in a hybrid cloud
+      environment
+    digest: 4df21a0fe9268bac36a6fccb6bdab1edbb2ebd53bf48d039da4e058159e7c402
+    name: airs-gw
+    type: application
+    urls:
+    - https://github.com/Portkey-AI/airs-gw-helm/releases/download/airs-gw-1.2.1/airs-gw-1.2.1.tgz
+    version: 1.2.1
+  - annotations:
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
     appVersion: 2.21.0
     created: "2026-09-09T05:59:12.836790808Z"
     description: Helm chart to deploy the AIRS Gateway application in a hybrid cloud
@@ -40,4 +53,4 @@ entries:
     urls:
     - https://github.com/Portkey-AI/airs-gw-helm/releases/download/airs-gw-1.0.0/airs-gw-1.0.0.tgz
     version: 1.0.0
-generated: "2026-09-09T05:59:12.836803431Z"
+generated: "2026-11-30T05:11:49.885795856Z"
