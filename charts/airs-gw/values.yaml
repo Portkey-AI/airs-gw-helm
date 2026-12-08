@@ -20,12 +20,12 @@ images:
   gatewayImage:
     repository: "registry.portkey.ai/airsgw/gateway_enterprise"
     pullPolicy: IfNotPresent
-    tag: "2.21.0" # Minimum supported version is 2.15.0
+    tag: "2.34.2" # Minimum supported version is 2.15.0
   # Optional: Dataservice image
   dataserviceImage:
     repository: "registry.portkey.ai/airsgw/data-service"
     pullPolicy: IfNotPresent
-    tag: "1.9.0"
+    tag: "1.10.3"
   # Optional: Redis image
   redisImage:
     repository: "docker.io/redis"
