@@ -190,7 +190,7 @@ environment:
 | `environment.data.REDIS_MODE` | string | `""` | Redis deployment mode (standalone/cluster) |
 | `environment.data.PORTKEY_CLIENT_AUTH` | string | `""` | Client authentication configuration |
 | `environment.data.ORGANISATIONS_TO_SYNC` | string | `""` | Organizations to synchronize |
-| `environment.data.SERVER_MODE` | string | `""` | Server operation mode |
+| `environment.data.SERVER_MODE` | string | `"all"` | Server operation mode — `""` gateway only, `all` gateway + MCP, `mcp` MCP only, `unified` both on the gateway port (MCP under `/m/*`). Any other value fails the render |
 | `environment.data.MCP_PORT` | string | `""` | MCP service port |
 
 ### Service Account

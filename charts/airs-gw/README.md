@@ -57,7 +57,8 @@ on both the integration and the gateway deployment:
 The chart exposes two endpoints: the **gateway** (`service.port`, default `8787`) and
 the **MCP server** (`MCP_PORT`, default `8788`). Which of them get routed follows
 `environment.data.SERVER_MODE` — `all` routes both, `""` the gateway only, `mcp` the
-MCP server only.
+MCP server only, and `unified` serves both on the gateway port with the MCP server
+under `/m/*`.
 
 Either an **Ingress** or the **Gateway API** can front them, and both support the same
 two routing layouts:
@@ -66,6 +67,11 @@ two routing layouts:
 |---|---|---|
 | Path-based *(default)* | `hostBased: false` | One hostname — gateway on `gatewayPath` (`/`), MCP on `mcpPath` (`/mcp`) |
 | Host-based | `hostBased: true` | Separate hostnames — `hostname` for the gateway, `mcpHostname` (defaults to `mcp.{hostname}`) for MCP |
+
+Both layouts describe `SERVER_MODE: all`, the only mode with a separate MCP port to
+route to. Under `unified` the MCP server has no port of its own, so no MCP route,
+hostname or `-mcp` Service is created and `mcpPath` and `mcpHostname` are ignored —
+reach MCP on `/m/*` of the gateway hostname instead.
 
 ### Ingress
 

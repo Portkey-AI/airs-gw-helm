@@ -472,6 +472,11 @@ Common Environment Env as Map
 {{/*
 mcp.serverMode
 → Returns string
+Rejects any value the gateway image does not recognise. An unrecognised SERVER_MODE
+makes both gateway.enabled and mcp.enabled false, which renders a Deployment and a
+Service with empty port lists while the container still starts and binds the gateway
+port — a CrashLoopBackOff with no Helm error. This is the one place the valid set is
+defined; gateway.enabled and mcp.enabled both derive from it.
 */}}
 {{- define "mcp.serverMode" -}}
 {{- $env := (include "airsgateway.commonEnvMap" . | fromYaml) -}}
@@ -486,7 +491,11 @@ mcp.serverMode
 {{- else -}}
   {{- $serverMode = (index .Values.environment.data "SERVER_MODE") | default "" | toString -}}
 {{- end -}}
-{{- $serverMode | trim | toString -}}
+{{- $serverMode = $serverMode | trim | toString -}}
+{{- if not (has $serverMode (list "" "all" "mcp" "unified")) -}}
+{{- fail (printf "environment.data.SERVER_MODE has unsupported value %q. Use \"\" (gateway only), \"all\", \"mcp\", or \"unified\"." $serverMode) -}}
+{{- end -}}
+{{- $serverMode -}}
 {{- end -}}
 
 {{/*
@@ -504,12 +513,14 @@ mcp.enabled
 
 {{/*
 gateway.enabled
-→ Returns true when SERVER_MODE is empty/missing or "all"
+→ Returns true when SERVER_MODE is empty/missing, "all" or "unified"
 → Returns false for any other value
+"unified" serves MCP under /m/* on the gateway port and never binds MCP_PORT,
+so it is a gateway-enabled mode even though mcp.enabled is false for it.
 */}}
 {{- define "gateway.enabled" -}}
 {{- $serverMode := include "mcp.serverMode" . -}}
-{{- if or (eq $serverMode "") (eq $serverMode "all") -}}
+{{- if or (eq $serverMode "") (eq $serverMode "all") (eq $serverMode "unified") -}}
 {{- true -}}
 {{- else -}}
 {{- false -}}
@@ -624,7 +635,7 @@ gatewayApi.validate
 {{- $gw := .Values.gatewayApi.gateway | default dict -}}
 {{- $route := .Values.gatewayApi.httpRoute | default dict -}}
 {{- if and (ne (include "gateway.enabled" .) "true") (ne (include "mcp.enabled" .) "true") }}
-{{- fail "gatewayApi.enabled is true but neither the gateway nor the MCP server is enabled. Set environment.data.SERVER_MODE to \"all\", \"\" (gateway), or \"mcp\"." }}
+{{- fail "gatewayApi.enabled is true but neither the gateway nor the MCP server is enabled. Set environment.data.SERVER_MODE to \"all\", \"\" (gateway), \"unified\", or \"mcp\"." }}
 {{- end }}
 {{- if and (not $gw.create) (empty $route.parentRefs) }}
 {{- fail "gatewayApi.gateway.create is false, so gatewayApi.httpRoute.parentRefs must list the existing Gateway(s) the HTTPRoutes attach to." }}

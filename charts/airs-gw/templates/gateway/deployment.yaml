@@ -63,9 +63,11 @@ spec:
           image: "{{ .Values.images.gatewayImage.repository }}:{{ .Values.images.gatewayImage.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.images.gatewayImage.pullPolicy }}
           ports:
+            {{- if eq (include "gateway.enabled" .) "true" }}
             - name: "gateway"
               containerPort: {{ include "gateway.containerPort" . }}
               protocol: TCP
+            {{- end }}
             {{- if eq (include "mcp.enabled" .) "true" }}
             - name: "mcp"
               containerPort: {{ include "mcp.containerPort" . }}
